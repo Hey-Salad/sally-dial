@@ -24,6 +24,7 @@
 #include <math.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7735.h>
+#include <Fonts/FreeSansBold24pt7b.h>   // hero PM2.5 number
 
 #if defined(USE_BMV080)
 #include "SparkFun_BMV080_Arduino_Library.h"
@@ -103,21 +104,30 @@ static bool readAir(Air &a) {
 // --------------------------------------------------------------------------
 // Drawing
 // --------------------------------------------------------------------------
+// Header + static labels — drawn once.
 static void drawChrome() {
     tft.fillScreen(BG);
-    tft.fillRect(0, 0, W, 16, BRAND_RED);
-    tft.setTextColor(ST77XX_WHITE);
+    tft.fillRect(0, 0, W, 14, BRAND_RED);
+    tft.setFont();                 // built-in 6x8
     tft.setTextSize(1);
-    tft.setCursor(5, 5);
+    tft.setTextColor(ST77XX_WHITE);
+    tft.setCursor(4, 4);
     tft.print("SALLY AIR");
-    tft.setTextColor(tft.color565(0xFF, 0xE1, 0xE1));
-    tft.setCursor(92, 5);
-    tft.print("PM2.5 ug/m3");
 #if !defined(USE_BMV080)
-    tft.setTextColor(DIM);
-    tft.setCursor(112, 5);
-    tft.print("SIM");   // reminder the data is simulated
+    tft.setTextColor(tft.color565(0xFF, 0xC9, 0xC9));
+    tft.setCursor(139, 4);
+    tft.print("SIM");              // reminder: simulated data
 #endif
+    // Static right-column caption
+    tft.setTextColor(DIM);
+    tft.setCursor(108, 18); tft.print("PM2.5");
+    tft.setCursor(108, 28); tft.print("ug/m3");
+}
+
+// Pick black or white text for legibility on a given band colour.
+static uint16_t contrastOn(const Band &b) {
+    uint32_t luma = (b.r * 299u + b.g * 587u + b.b * 114u) / 1000u;
+    return luma > 140 ? ST77XX_BLACK : ST77XX_WHITE;
 }
 
 // Redraw only the dynamic regions each update to limit flicker.
@@ -125,29 +135,37 @@ static void drawReadings(const Air &a) {
     const Band &b = classify(a.pm25);
     uint16_t col = tft.color565(b.r, b.g, b.b);
 
-    // Big PM2.5 number
-    tft.fillRect(0, 20, 108, 60, BG);
-    tft.setTextColor(col);
-    tft.setTextSize(3);
-    tft.setCursor(8, 26);
-    tft.printf("%3.0f", a.pm25);
-
-    // Status word
-    tft.setTextSize(2);
-    tft.setCursor(8, 58);
-    tft.print(a.obstructed ? "OBSTRUCT" : b.name);
-
-    // Colour chip
-    tft.fillRect(112, 20, 44, 40, col);
-
-    // PM1 / PM10 secondary readout
-    tft.fillRect(110, 62, 50, 18, BG);
-    tft.setTextColor(DIM);
+    // --- Hero PM2.5 number (big font, right-aligned) ---
+    tft.fillRect(0, 15, 104, 43, BG);
+    char buf[8];
+    snprintf(buf, sizeof(buf), "%d", (int)lroundf(a.pm25));
+    tft.setFont(&FreeSansBold24pt7b);
     tft.setTextSize(1);
-    tft.setCursor(110, 64);
-    tft.printf("PM1 %3.0f", a.pm1);
-    tft.setCursor(110, 72);
-    tft.printf("PM10%3.0f", a.pm10);
+    tft.setTextColor(col);
+    int16_t x1, y1; uint16_t w, h;
+    tft.getTextBounds(buf, 0, 0, &x1, &y1, &w, &h);
+    int16_t bx = 100 - (int16_t)w;      // right-align to x=100
+    if (bx < 2) bx = 2;
+    tft.setCursor(bx, 51);              // baseline
+    tft.print(buf);
+    tft.setFont();                      // back to built-in 6x8
+
+    // --- Right column: live PM1 / PM10 ---
+    tft.fillRect(106, 40, 54, 18, BG);
+    tft.setTextSize(1);
+    tft.setTextColor(INK);
+    tft.setCursor(108, 42); tft.printf("PM1 %3d", (int)lroundf(a.pm1));
+    tft.setCursor(108, 52); tft.printf("PM10%3d", (int)lroundf(a.pm10));
+
+    // --- Bottom status band (glanceable colour) ---
+    tft.fillRect(0, 60, W, H - 60, col);
+    const char *word = a.obstructed ? "OBSTRUCTED" : b.name;
+    tft.setTextColor(contrastOn(b));
+    tft.setTextSize(2);
+    int16_t tw = (int16_t)strlen(word) * 12;   // size-2 = 12px/char
+    int16_t tx = (W - tw) / 2; if (tx < 0) tx = 0;
+    tft.setCursor(tx, 63);
+    tft.print(word);
 }
 
 static void banner(const char *line1, const char *line2) {
