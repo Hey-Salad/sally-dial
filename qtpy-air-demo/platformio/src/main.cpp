@@ -51,15 +51,17 @@ static uint16_t BRAND_RED, INK, DIM, BG;
 // --------------------------------------------------------------------------
 // Air-quality classification (US EPA PM2.5 breakpoints, ug/m3)
 // --------------------------------------------------------------------------
-struct Band { float upper; const char *name; uint8_t r, g, b; };
+// `mind` is the word that follows "MIND THE " in the header — a nod to the
+// London Underground roundel, escalating with air quality.
+struct Band { float upper; const char *name; const char *mind; uint8_t r, g, b; };
 
 static const Band BANDS[] = {
-    {12.0f,    "GOOD",      0x2E, 0xCC, 0x71},  // green
-    {35.4f,    "MODERATE",  0xF1, 0xC4, 0x0F},  // yellow
-    {55.4f,    "SENSITIVE", 0xE6, 0x7E, 0x22},  // orange
-    {150.4f,   "UNHEALTHY", 0xE7, 0x4C, 0x3C},  // red
-    {250.4f,   "VERY BAD",  0x9B, 0x59, 0xB6},  // purple
-    {1e9f,     "HAZARD",    0x7D, 0x3C, 0x98},  // deep purple
+    {12.0f,    "GOOD",      "AIR",   0x2E, 0xCC, 0x71},  // green
+    {35.4f,    "MODERATE",  "HAZE",  0xF1, 0xC4, 0x0F},  // yellow
+    {55.4f,    "SENSITIVE", "DUST",  0xE6, 0x7E, 0x22},  // orange
+    {150.4f,   "UNHEALTHY", "SMOG",  0xE7, 0x4C, 0x3C},  // red
+    {250.4f,   "VERY BAD",  "FUMES", 0x9B, 0x59, 0xB6},  // purple
+    {1e9f,     "HAZARD",    "SMOKE", 0x7D, 0x3C, 0x98},  // deep purple
 };
 
 static const Band &classify(float pm25) {
@@ -104,24 +106,34 @@ static bool readAir(Air &a) {
 // --------------------------------------------------------------------------
 // Drawing
 // --------------------------------------------------------------------------
-// Header + static labels — drawn once.
-static void drawChrome() {
-    tft.fillScreen(BG);
-    tft.fillRect(0, 0, W, 14, BRAND_RED);
-    tft.setFont();                 // built-in 6x8
+static int gLastBand = -1;   // forces a header redraw on band change
+
+// "MIND THE <word>" header — redrawn only when the band changes.
+static void drawHeader(const Band &b) {
+    tft.fillRect(0, 0, 132, 14, BRAND_RED);   // leave the SIM tag alone
+    tft.setFont();                            // built-in 6x8
     tft.setTextSize(1);
     tft.setTextColor(ST77XX_WHITE);
     tft.setCursor(4, 4);
-    tft.print("SALLY AIR");
+    tft.print("MIND THE ");
+    tft.print(b.mind);
+}
+
+// Static chrome (bar fill, SIM tag, right-column caption) — drawn once.
+static void drawChrome() {
+    tft.fillScreen(BG);
+    tft.fillRect(0, 0, W, 14, BRAND_RED);
+    tft.setFont();
+    tft.setTextSize(1);
 #if !defined(USE_BMV080)
     tft.setTextColor(tft.color565(0xFF, 0xC9, 0xC9));
     tft.setCursor(139, 4);
     tft.print("SIM");              // reminder: simulated data
 #endif
-    // Static right-column caption
     tft.setTextColor(DIM);
     tft.setCursor(108, 18); tft.print("PM2.5");
     tft.setCursor(108, 28); tft.print("ug/m3");
+    gLastBand = -1;                // header will draw on first reading
 }
 
 // Pick black or white text for legibility on a given band colour.
@@ -134,6 +146,10 @@ static uint16_t contrastOn(const Band &b) {
 static void drawReadings(const Air &a) {
     const Band &b = classify(a.pm25);
     uint16_t col = tft.color565(b.r, b.g, b.b);
+
+    // --- Header "MIND THE <word>" — only when the band changes ---
+    int idx = (int)(&b - BANDS);
+    if (idx != gLastBand) { drawHeader(b); gLastBand = idx; }
 
     // --- Hero PM2.5 number (big font, right-aligned) ---
     tft.fillRect(0, 15, 104, 43, BG);
