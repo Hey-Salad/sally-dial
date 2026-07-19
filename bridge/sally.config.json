@@ -1,0 +1,5 @@
+{
+  "target": "modal",
+  "workspace": ".",
+  "allowWrites": false
+}
