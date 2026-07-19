@@ -1,0 +1,13 @@
+# Console over native USB-Serial-JTAG (so logs show on /dev/cu.usbmodem*)
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+# 4MB flash
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE_DETECT=y
+# 2MB embedded PSRAM (quad) — holds the audio buffer
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+# app_main holds the 1KB bridge-reply buffer plus body/title on its stack and
+# then calls into esp_http_client and the display renderer; give it headroom.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
