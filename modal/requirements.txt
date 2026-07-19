@@ -1,0 +1,6 @@
+# Runtime deps for the Modal image are declared in app.py (image.pip_install).
+# This file is for local development / running the pipeline (build_reply) or
+# tests outside Modal.
+modal>=1.5
+anthropic>=0.69
+httpx>=0.27

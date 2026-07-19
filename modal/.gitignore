@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# generated smoke-test audio (recreate with smoke.sh / the README snippet)
+sample.wav
+*.aiff
+.env
