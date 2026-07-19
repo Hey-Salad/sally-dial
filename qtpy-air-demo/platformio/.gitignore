@@ -1,0 +1,10 @@
+# PlatformIO build + fetched libraries
+.pio/
+
+# Bosch BMV080 SDK blob — PROPRIETARY, never commit to this public repo.
+# (install_bosch_sdk.sh copies these into .pio/libdeps at build time.)
+*.a
+bmv080.h
+bmv080_defs.h
+bosch-bmv080-sdk/
+sdk/

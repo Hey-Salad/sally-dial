@@ -26,13 +26,18 @@ address `0x57`). Leave the display's `MI`/MISO unconnected — it's write-only.
 | | Display | BMV080 sensor |
 |---|---|---|
 | **`circuitpython/`** | ✅ full UI, runs today | ❌ *no CircuitPython driver exists* — UI uses a simulated `read_air_quality()` |
-| **`arduino/`** *(planned)* | ✅ | ✅ real PM1/PM2.5/PM10 via SparkFun's BMV080 library |
+| **`platformio/`** | ✅ | ✅ real PM1/PM2.5/PM10 via SparkFun's BMV080 library |
 
 The BMV080's particle algorithm is a **closed pre-compiled Bosch blob** that
 only links into Arduino / ESP-IDF C++. Stock CircuitPython can't call it, so
-live particulate data is only available on the Arduino path. The CircuitPython
+live particulate data is only available on the PlatformIO path. The CircuitPython
 demo exists so you can bring up and iterate the **screen** immediately — the
-on-screen layout matches what the Arduino version will draw.
+`platformio/` sketch draws the identical layout with real sensor data.
+
+> **Why PlatformIO over the Arduino IDE?** The BMV080 library depends on a
+> pre-compiled Bosch blob plus SparkFun's Toolkit; PlatformIO pins exact
+> versions and resolves that graph reproducibly, keeps the ESP32-S3 board
+> config in one committed file, and builds headless from the CLI.
 
 ## Run the CircuitPython demo
 
@@ -55,7 +60,12 @@ on-screen layout matches what the Arduino version will draw.
 - **Sideways or mirrored** → try `rotation` in `{0, 90, 180, 270}` and swap the
   `colstart`/`rowstart` pair.
 
+## Run the PlatformIO demo (real sensor)
+
+See [`platformio/README.md`](platformio/README.md) — it covers the one-time
+Bosch SDK install (required to link), then `pio run -t upload -t monitor`.
+
 ## Status
 
 - [x] CircuitPython display + air-quality UI (simulated data)
-- [ ] Arduino BMV080 real-data port (same layout)
+- [x] PlatformIO BMV080 real-data port (same layout) — needs Bosch SDK to link
