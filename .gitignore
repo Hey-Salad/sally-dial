@@ -1,0 +1,10 @@
+bridge/.env
+bridge/.env.save
+bridge/node_modules/
+bridge/bridge.log
+firmware/main/secrets.h
+firmware/build/
+firmware/sdkconfig
+firmware/sdkconfig.old
+modal/__pycache__/
+.DS_Store

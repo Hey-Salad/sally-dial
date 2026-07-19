@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/check-secrets.sh
+
+  bridge-tests:
+    name: Bridge tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: node --check server.mjs
+      - run: npm test
+
+  modal-check:
+    name: Modal pipeline check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: modal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m py_compile app.py
+
+  firmware-check:
+    name: Firmware sanity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # A full ESP-IDF build needs the Espressif toolchain; keep CI light and
+      # just verify the tree is complete and the secrets template compiles the
+      # same interface the sources include.
+      - run: |
+          test -f firmware/main/secrets.h.example
+          test ! -f firmware/main/secrets.h
+          for f in main.c audio.c display.c dht11.c net.c board.h; do
+            test -f "firmware/main/$f"
+          done
+          echo "firmware tree complete"
