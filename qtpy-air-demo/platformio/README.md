@@ -35,7 +35,7 @@ If you `pio pkg update` or wipe `.pio/`, re-run the script — the blob lives in
 
 ## Wiring
 
-Display (SPI): `CS→A3  DC→A2  RST→A1  CK→SCK  SI→MO  VCC/BL→3V  GND→GND`
+Display (SPI): `CS→A3  DC→A2  RST→A1  CK→SCK  SI→MO  BL→A0  VCC→3V  GND→GND`
 Sensor (I2C): Qwiic / STEMMA QT connector (`SDA`/`SCL`), address `0x57`.
 
 ## If the screen looks off

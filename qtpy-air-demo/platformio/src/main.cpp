@@ -5,31 +5,39 @@
 // =================================================================
 // 0.96" 80x160 IPS ST7735 (SPI) + Bosch BMV080 PM2.5 sensor (Qwiic / I2C).
 //
-// Real-data counterpart to ../circuitpython/code.py — same on-screen layout,
-// but PM1 / PM2.5 / PM10 come live from the BMV080.
+// Real-data counterpart to ../circuitpython/code.py. Same on-screen layout.
 //
-//   !! Before this LINKS you must add the Bosch BMV080 SDK blob to the fetched
-//      SparkFun library (see README.md / install_bosch_sdk.sh). The blob is
-//      Bosch-proprietary and is intentionally gitignored — it is never
-//      committed to this public repo.
+// SENSOR IS A COMPILE-TIME TOGGLE:
+//   * Default build  -> display-only, SIMULATED PM values. Compiles & flashes
+//                       with no extra setup. Use this to bring up the screen.
+//   * -DUSE_BMV080   -> real PM1/PM2.5/PM10 from the BMV080. Requires the Bosch
+//                       SDK blob first (see README.md / install_bosch_sdk.sh).
+//                       Uncomment the flag in platformio.ini once the blob is in.
 //
 // Wiring
-//   Display (SPI): CS->A3  DC->A2  RST->A1  CK->SCK  SI->MO(MOSI)  VCC/BL->3V
+//   Display (SPI): CS->A3  DC->A2  RST->A1  CK->SCK  SI->MO(MOSI)  BL->A0  VCC->3V
 //   Sensor  (I2C): Qwiic / STEMMA QT connector (SDA/SCL), I2C address 0x57
 
 #include <Arduino.h>
 #include <Wire.h>
 #include <SPI.h>
+#include <math.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7735.h>
+
+#if defined(USE_BMV080)
 #include "SparkFun_BMV080_Arduino_Library.h"
+SparkFunBMV080 bmv080;
+#define BMV080_ADDR 0x57
+#endif
 
 // --------------------------------------------------------------------------
-// Display
+// Display pins (QT Py ESP32-S3 pads)
 // --------------------------------------------------------------------------
 #define TFT_CS   A3
 #define TFT_DC   A2
 #define TFT_RST  A1
+#define TFT_BL   A0   // backlight (soldered to A0)
 
 Adafruit_ST7735 tft = Adafruit_ST7735(&SPI, TFT_CS, TFT_DC, TFT_RST);
 
@@ -38,12 +46,6 @@ static const int H = 80;
 
 // HeySalad brand cherry red (#ED4C4C) and neutrals, as RGB565.
 static uint16_t BRAND_RED, INK, DIM, BG;
-
-// --------------------------------------------------------------------------
-// Sensor
-// --------------------------------------------------------------------------
-SparkFunBMV080 bmv080;
-#define BMV080_ADDR 0x57
 
 // --------------------------------------------------------------------------
 // Air-quality classification (US EPA PM2.5 breakpoints, ug/m3)
@@ -65,6 +67,40 @@ static const Band &classify(float pm25) {
 }
 
 // --------------------------------------------------------------------------
+// Backlight — soldered to A0. Full on; nudge the duty for dimming if you like.
+// --------------------------------------------------------------------------
+static void backlightOn() {
+    pinMode(TFT_BL, OUTPUT);
+    digitalWrite(TFT_BL, HIGH);
+    // For PWM dimming instead: analogWrite(TFT_BL, 0-255);
+}
+
+// --------------------------------------------------------------------------
+// Reading source — real sensor or simulated ramp
+// --------------------------------------------------------------------------
+struct Air { float pm1, pm25, pm10; bool obstructed; };
+
+static bool readAir(Air &a) {
+#if defined(USE_BMV080)
+    if (!bmv080.readSensor()) return false;   // no new data yet
+    a.pm1  = bmv080.PM1();
+    a.pm25 = bmv080.PM25();
+    a.pm10 = bmv080.PM10();
+    a.obstructed = bmv080.isObstructed();
+    return true;
+#else
+    // Simulated: drift GOOD -> MODERATE -> SENSITIVE and back so every colour
+    // band is visible without the sensor.
+    float t = millis() / 1000.0f;
+    a.pm25 = 20.0f + 22.0f * (0.5f + 0.5f * sinf(t / 6.0f));
+    a.pm1  = a.pm25 * 0.72f;
+    a.pm10 = a.pm25 * 1.35f;
+    a.obstructed = false;
+    return true;
+#endif
+}
+
+// --------------------------------------------------------------------------
 // Drawing
 // --------------------------------------------------------------------------
 static void drawChrome() {
@@ -77,11 +113,16 @@ static void drawChrome() {
     tft.setTextColor(tft.color565(0xFF, 0xE1, 0xE1));
     tft.setCursor(92, 5);
     tft.print("PM2.5 ug/m3");
+#if !defined(USE_BMV080)
+    tft.setTextColor(DIM);
+    tft.setCursor(112, 5);
+    tft.print("SIM");   // reminder the data is simulated
+#endif
 }
 
 // Redraw only the dynamic regions each update to limit flicker.
-static void drawReadings(float pm1, float pm25, float pm10, bool obstructed) {
-    const Band &b = classify(pm25);
+static void drawReadings(const Air &a) {
+    const Band &b = classify(a.pm25);
     uint16_t col = tft.color565(b.r, b.g, b.b);
 
     // Big PM2.5 number
@@ -89,12 +130,12 @@ static void drawReadings(float pm1, float pm25, float pm10, bool obstructed) {
     tft.setTextColor(col);
     tft.setTextSize(3);
     tft.setCursor(8, 26);
-    tft.printf("%3.0f", pm25);
+    tft.printf("%3.0f", a.pm25);
 
     // Status word
     tft.setTextSize(2);
     tft.setCursor(8, 58);
-    tft.print(obstructed ? "OBSTRUCT" : b.name);
+    tft.print(a.obstructed ? "OBSTRUCT" : b.name);
 
     // Colour chip
     tft.fillRect(112, 20, 44, 40, col);
@@ -104,9 +145,9 @@ static void drawReadings(float pm1, float pm25, float pm10, bool obstructed) {
     tft.setTextColor(DIM);
     tft.setTextSize(1);
     tft.setCursor(110, 64);
-    tft.printf("PM1 %3.0f", pm1);
+    tft.printf("PM1 %3.0f", a.pm1);
     tft.setCursor(110, 72);
-    tft.printf("PM10%3.0f", pm10);
+    tft.printf("PM10%3.0f", a.pm10);
 }
 
 static void banner(const char *line1, const char *line2) {
@@ -122,6 +163,8 @@ static void banner(const char *line1, const char *line2) {
 void setup() {
     Serial.begin(115200);
 
+    backlightOn();
+
     // Display. INITR_MINI160x80 targets these 0.96" 160x80 panels; IPS clones
     // need colour inversion on. If the image is negative/mirrored/offset, try
     // INITR_MINI160x80_PLUGIN, toggle invertDisplay(), or setRotation(1/3).
@@ -135,9 +178,9 @@ void setup() {
     DIM       = tft.color565(0x82, 0x96, 0xA0);
     BG        = ST77XX_BLACK;
 
-    banner("SALLY AIR", "starting sensor...");
+    banner("SALLY AIR", "starting...");
 
-    // Sensor on the Qwiic bus.
+#if defined(USE_BMV080)
     Wire.begin();
     if (!bmv080.begin(BMV080_ADDR, Wire)) {
         Serial.println("BMV080 not found at 0x57 — check the Qwiic cable / jumper.");
@@ -145,25 +188,24 @@ void setup() {
         while (true) delay(1000);
     }
     bmv080.init();
-    if (bmv080.setMode(SF_BMV080_MODE_CONTINUOUS)) {
+    if (bmv080.setMode(SF_BMV080_MODE_CONTINUOUS))
         Serial.println("BMV080 continuous mode.");
-    } else {
+    else
         Serial.println("BMV080 setMode failed.");
-    }
+#else
+    Serial.println("Display-only build (simulated PM). Define USE_BMV080 for the real sensor.");
+    delay(400);
+#endif
 
     drawChrome();
 }
 
 void loop() {
-    if (bmv080.readSensor()) {
-        float pm1  = bmv080.PM1();
-        float pm25 = bmv080.PM25();
-        float pm10 = bmv080.PM10();
-        bool obstructed = bmv080.isObstructed();
-
+    Air a;
+    if (readAir(a)) {
         Serial.printf("PM1=%.1f PM2.5=%.1f PM10=%.1f%s\n",
-                      pm1, pm25, pm10, obstructed ? " [obstructed]" : "");
-        drawReadings(pm1, pm25, pm10, obstructed);
+                      a.pm1, a.pm25, a.pm10, a.obstructed ? " [obstructed]" : "");
+        drawReadings(a);
     }
     delay(100);
 }

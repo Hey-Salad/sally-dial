@@ -18,7 +18,7 @@ Renders a live air-quality dial on a 0.96" 80x160 IPS ST7735 panel
 Wiring (QT Py ESP32-S3 pads -> display):
   CK  -> SCK       SI -> MO (MOSI)
   CS  -> A3        DC -> A2         RST -> A1
-  BL  -> 3V (always on) or a GPIO for PWM   VCC -> 3V   GND -> GND
+  BL  -> A0        VCC -> 3V        GND -> GND
   (BMV080 goes on the Qwiic/STEMMA connector: SDA/SCL — Arduino side only.)
 
 Libraries (install with: `circup install adafruit_st7735r adafruit_display_text`):
@@ -28,11 +28,20 @@ Libraries (install with: `circup install adafruit_st7735r adafruit_display_text`
 import time
 import math
 import board
+import digitalio
 import displayio
 import terminalio
 import vectorio
 from adafruit_display_text import label
 from adafruit_st7735r import ST7735R
+
+# ---------------------------------------------------------------------------
+# Backlight — soldered to A0. Turn it on before drawing or the screen is dark.
+# For dimming, drive A0 with pwmio.PWMOut instead of a plain DigitalInOut.
+# ---------------------------------------------------------------------------
+backlight = digitalio.DigitalInOut(board.A0)
+backlight.direction = digitalio.Direction.OUTPUT
+backlight.value = True
 
 # ---------------------------------------------------------------------------
 # Display setup

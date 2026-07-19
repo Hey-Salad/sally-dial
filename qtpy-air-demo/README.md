@@ -10,13 +10,14 @@ Display (SPI) — QT Py pad → display pin:
 
 | QT Py pad | Display pin | Notes |
 |-----------|-------------|-------|
-| `3V`      | VCC / BL    | 3.3 V — **not** 5V. BL can wait; jumper to 3V or a GPIO for PWM |
+| `3V`      | VCC         | 3.3 V — **not** 5V |
 | `GND`     | GND         | |
 | `SCK`     | CK          | hardware SPI clock |
 | `MO`      | SI          | MOSI |
 | `A3`      | CS          | |
 | `A2`      | DC          | |
 | `A1`      | RST         | |
+| `A0`      | BL          | backlight — driven HIGH in code |
 
 BMV080 (I²C) goes on the **Qwiic / STEMMA QT** connector (`SDA`/`SCL`,
 address `0x57`). Leave the display's `MI`/MISO unconnected — it's write-only.
