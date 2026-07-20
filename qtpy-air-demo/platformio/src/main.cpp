@@ -24,6 +24,7 @@
 #include <math.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7735.h>
+#include <Adafruit_NeoPixel.h>
 #include <Fonts/FreeSansBold24pt7b.h>   // hero PM2.5 number
 
 #if defined(USE_BMV080)
@@ -41,6 +42,10 @@ SparkFunBMV080 bmv080;
 #define TFT_BL   A0   // backlight (soldered to A0)
 
 Adafruit_ST7735 tft = Adafruit_ST7735(&SPI, TFT_CS, TFT_DC, TFT_RST);
+
+// Onboard NeoPixel — ambient air-quality glow. Independent of the display
+// backlight, so it proves the firmware is alive even with BL unwired.
+Adafruit_NeoPixel pixel(1, PIN_NEOPIXEL, NEO_GRB + NEO_KHZ800);
 
 static const int W = 160;
 static const int H = 80;
@@ -147,6 +152,10 @@ static void drawReadings(const Air &a) {
     const Band &b = classify(a.pm25);
     uint16_t col = tft.color565(b.r, b.g, b.b);
 
+    // --- Onboard NeoPixel glows the band colour (visible without backlight) ---
+    pixel.setPixelColor(0, pixel.Color(b.r, b.g, b.b));
+    pixel.show();
+
     // --- Header "MIND THE <word>" — only when the band changes ---
     int idx = (int)(&b - BANDS);
     if (idx != gLastBand) { drawHeader(b); gLastBand = idx; }
@@ -198,6 +207,16 @@ void setup() {
     Serial.begin(115200);
 
     backlightOn();
+
+    // Onboard NeoPixel (needs its power rail enabled on the QT Py ESP32-S3).
+#ifdef NEOPIXEL_POWER
+    pinMode(NEOPIXEL_POWER, OUTPUT);
+    digitalWrite(NEOPIXEL_POWER, HIGH);
+#endif
+    pixel.begin();
+    pixel.setBrightness(50);
+    pixel.setPixelColor(0, pixel.Color(0, 0, 40));   // dim blue = booting
+    pixel.show();
 
     // Display. INITR_MINI160x80 targets these 0.96" 160x80 panels; IPS clones
     // need colour inversion on. If the image is negative/mirrored/offset, try
